@@ -1,0 +1,24 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="MIT"
+
+[[mods]]
+modId="hiddenarsslots"
+version="1.0.0"
+displayName="Hidden Ars Slot Selector"
+description="Lets you select spellbook inscription slots beyond Iron's Inscription Table's 15-slot display cap."
+authors="ChatGPT"
+
+[[dependencies.hiddenarsslots]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.0,)"
+ordering="NONE"
+side="CLIENT"
+
+[[dependencies.hiddenarsslots]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1]"
+ordering="NONE"
+side="CLIENT"
