@@ -145,7 +145,7 @@ public final class HiddenSlotHandler {
         List<Component> lines;
         try {
             lines = selectedScrollPreview.getTooltipLines(
-                    ItemStack.TooltipContext.of(mc.level), mc.player,
+                    net.minecraft.world.item.Item.TooltipContext.of(mc.level), mc.player,
                     net.minecraft.world.item.TooltipFlag.NORMAL);
         } catch (Throwable ignored) {
             lines = List.of(selectedScrollPreview.getHoverName());
