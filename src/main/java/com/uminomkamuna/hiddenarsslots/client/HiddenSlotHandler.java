@@ -18,6 +18,7 @@ import java.util.List;
 public final class HiddenSlotHandler {
     private static int cursor = -1;
     private static Object lastMenu;
+    private static ItemStack selectedTooltip = ItemStack.EMPTY;
 
     @SubscribeEvent
     public static void onKeyPressed(ScreenEvent.KeyPressed.Pre event) {
@@ -80,6 +81,7 @@ public final class HiddenSlotHandler {
             else cursor = cursor < 0 ? proxySlots.size() - 1 : Math.floorMod(cursor - 1, proxySlots.size());
 
             int selected = proxySlots.get(cursor);
+            selectedTooltip = getArsScrollPreview(book, selected);
             int containerId = getIntField(menu, "containerId");
             mc.gameMode.handleInventoryButtonClick(containerId, selected);
             message(mc, "Selected hidden Ars slot " + (selected + 1) + " (" + (cursor + 1) + "/" + proxySlots.size()
@@ -89,6 +91,46 @@ public final class HiddenSlotHandler {
             message(mc, "Hidden Ars Slots error: " + cause.getClass().getSimpleName()
                     + (cause.getMessage() == null ? "" : ": " + cause.getMessage()));
         }
+    }
+
+
+    /**
+     * Builds the real Ars scroll that the Inscription Table would return for this proxy.
+     * Using the mod's own preview keeps the tooltip identical to hovering the extracted scroll.
+     */
+    private static ItemStack getArsScrollPreview(ItemStack book, int index) {
+        try {
+            Class<?> extraction = Class.forName(
+                    "com.otectus.arsnspells.spell.irons.IronsTableExtraction");
+            Object preview = extraction.getMethod("preview", ItemStack.class, int.class)
+                    .invoke(null, book, index);
+            if (preview == null || !((Boolean) preview.getClass().getMethod("ok").invoke(preview))) {
+                return ItemStack.EMPTY;
+            }
+            Object result = preview.getClass().getMethod("result").invoke(preview);
+            return result instanceof ItemStack stack ? stack.copy() : ItemStack.EMPTY;
+        } catch (Throwable ignored) {
+            // Slot navigation still works if a future Ars 'n' Spells version changes its preview API.
+            return ItemStack.EMPTY;
+        }
+    }
+
+    @SubscribeEvent
+    public static void onScreenRender(ScreenEvent.Render.Post event) {
+        if (!isTableScreen(event.getScreen())) {
+            selectedTooltip = ItemStack.EMPTY;
+            lastMenu = null;
+            cursor = -1;
+            return;
+        }
+        if (selectedTooltip.isEmpty()) return;
+
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.font == null) return;
+
+        int x = event.getScreen().width / 2 + 100;
+        int y = Math.max(8, event.getScreen().height / 2 - 18);
+        event.getGuiGraphics().renderTooltip(mc.font, selectedTooltip, x, y);
     }
 
     private static Object invokeNoArgs(Object target, String name) throws Exception {
