@@ -4,7 +4,7 @@ license="MIT"
 
 [[mods]]
 modId="hiddenarsslots"
-version="1.1.1"
+version="1.1.2"
 displayName="Hidden Ars Slot Selector"
 description="Lets you select spellbook inscription slots beyond Iron's Inscription Table's 15-slot display cap."
 authors="ChatGPT"
