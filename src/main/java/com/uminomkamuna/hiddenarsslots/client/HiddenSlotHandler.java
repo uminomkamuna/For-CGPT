@@ -86,6 +86,7 @@ public final class HiddenSlotHandler {
             int selected = proxySlots.get(cursor);
             selectedScrollPreview = getArsScrollPreview(book, selected);
             selectedPreviewIndex = selected;
+            setIntField(event.getScreen(), "selectedSpellIndex", -1);
             int containerId = getIntField(menu, "containerId");
             mc.gameMode.handleInventoryButtonClick(containerId, selected);
             message(mc, "Selected hidden Ars slot " + (selected + 1) + " (" + (cursor + 1) + "/" + proxySlots.size()
@@ -134,8 +135,7 @@ public final class HiddenSlotHandler {
         // normal Iron's spell slot. Only keep our Ars panel while our hidden slot
         // is still the active selection; otherwise the native Iron lore page wins.
         try {
-            Object menu = getMenu(event.getScreen());
-            if (getIntField(menu, "selectedSpellIndex") != selectedPreviewIndex) {
+            if (getIntField(event.getScreen(), "selectedSpellIndex") != -1) {
                 selectedScrollPreview = ItemStack.EMPTY;
                 selectedPreviewIndex = -1;
                 return;
@@ -212,6 +212,20 @@ public final class HiddenSlotHandler {
                 Field field = type.getDeclaredField(name);
                 field.setAccessible(true);
                 return field.getInt(target);
+            } catch (NoSuchFieldException ignored) {
+            }
+        }
+        throw new NoSuchFieldException(name);
+    }
+
+
+    private static void setIntField(Object target, String name, int value) throws Exception {
+        for (Class<?> type = target.getClass(); type != null; type = type.getSuperclass()) {
+            try {
+                Field field = type.getDeclaredField(name);
+                field.setAccessible(true);
+                field.setInt(target, value);
+                return;
             } catch (NoSuchFieldException ignored) {
             }
         }
