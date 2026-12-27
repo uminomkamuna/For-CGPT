@@ -15,36 +15,58 @@ import java.lang.reflect.Method;
 @EventBusSubscriber(modid = HiddenArsSlots.MODID, value = Dist.CLIENT)
 public final class HiddenSlotHandler {
     private static final String TABLE_SCREEN = "io.redspace.ironsspellbooks.gui.inscription_table.InscriptionTableScreen";
-    private static int selected = 0;
+    private static int selected = -1;
+    private static Object lastMenu;
 
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.screen == null || !mc.screen.getClass().getName().equals(TABLE_SCREEN)) {
-            selected = 0;
+            selected = -1;
+            lastMenu = null;
             return;
         }
+
         boolean next = HiddenSlotKeys.NEXT != null && HiddenSlotKeys.NEXT.consumeClick();
         boolean previous = HiddenSlotKeys.PREVIOUS != null && HiddenSlotKeys.PREVIOUS.consumeClick();
         if (!next && !previous) return;
 
         try {
             Object menu = getMenu(mc.screen);
+            if (menu != lastMenu) {
+                lastMenu = menu;
+                selected = -1;
+            }
+
             Object slot = menu.getClass().getMethod("getSpellBookSlot").invoke(menu);
             ItemStack book = (ItemStack) slot.getClass().getMethod("getItem").invoke(slot);
+            if (book.isEmpty()) {
+                mc.player.displayClientMessage(Component.literal("Hidden Ars Slots: put the spellbook in the table's book slot first."), true);
+                return;
+            }
+
             Class<?> containerClass = Class.forName("io.redspace.ironsspellbooks.api.spells.ISpellContainer");
             Method getContainer = containerClass.getMethod("get", ItemStack.class);
             Object container = getContainer.invoke(null, book);
-            Object allSpells = containerClass.getMethod("getAllSpells").invoke(container);
-            int count = java.lang.reflect.Array.getLength(allSpells);
-            if (count <= 0) return;
+            if (container == null) {
+                mc.player.displayClientMessage(Component.literal("Hidden Ars Slots: this book has no Iron's spell container."), true);
+                return;
+            }
+
+            int count = (Integer) containerClass.getMethod("getMaxSpellCount").invoke(container);
+            if (count <= 0) {
+                mc.player.displayClientMessage(Component.literal("Hidden Ars Slots: the book reports 0 selectable slots."), true);
+                return;
+            }
 
             selected = Math.floorMod(selected + (next ? 1 : -1), count);
             int containerId = menu.getClass().getField("containerId").getInt(menu);
             mc.gameMode.handleInventoryButtonClick(containerId, selected);
-            mc.player.displayClientMessage(Component.literal("Inscription slot " + (selected + 1) + " / " + count + " — take the scroll from the output slot if present."), true);
+            mc.player.displayClientMessage(Component.literal("Hidden Ars Slots: selected slot " + (selected + 1) + " / " + count + ". Check the table's output slot."), true);
         } catch (Throwable error) {
-            mc.player.displayClientMessage(Component.literal("Hidden Ars Slot Selector: could not read the spellbook/menu. Check that Iron's Spellbooks is loaded and the Inscription Table is open."), true);
+            String detail = error.getClass().getSimpleName();
+            if (error.getCause() != null) detail += " (" + error.getCause().getClass().getSimpleName() + ")";
+            mc.player.displayClientMessage(Component.literal("Hidden Ars Slots error: " + detail), true);
         }
     }
 
