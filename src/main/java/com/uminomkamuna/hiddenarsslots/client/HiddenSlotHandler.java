@@ -5,9 +5,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.api.distmarker.Dist;
-import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ScreenEvent;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -20,27 +20,28 @@ public final class HiddenSlotHandler {
     private static Object lastMenu;
 
     @SubscribeEvent
-    public static void onClientTick(ClientTickEvent.Post event) {
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || !isTableScreen(mc.screen)) {
-            cursor = -1;
-            lastMenu = null;
-            return;
-        }
+    public static void onKeyPressed(ScreenEvent.KeyPressed.Pre event) {
+        if (!isTableScreen(event.getScreen())) return;
 
-        boolean next = HiddenSlotKeys.NEXT != null && HiddenSlotKeys.NEXT.consumeClick();
-        boolean previous = HiddenSlotKeys.PREVIOUS != null && HiddenSlotKeys.PREVIOUS.consumeClick();
+        boolean next = HiddenSlotKeys.NEXT != null
+                && HiddenSlotKeys.NEXT.matches(event.getKeyCode(), event.getScanCode());
+        boolean previous = HiddenSlotKeys.PREVIOUS != null
+                && HiddenSlotKeys.PREVIOUS.matches(event.getKeyCode(), event.getScanCode());
         if (!next && !previous) return;
 
+        event.setCanceled(true);
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.gameMode == null) return;
+
         try {
-            Object menu = getMenu(mc.screen);
+            Object menu = getMenu(event.getScreen());
             if (menu != lastMenu) {
                 lastMenu = menu;
                 cursor = -1;
             }
 
-            Object slot = menu.getClass().getMethod("getSpellBookSlot").invoke(menu);
-            ItemStack book = (ItemStack) slot.getClass().getMethod("getItem").invoke(slot);
+            Object slot = invokeNoArgs(menu, "getSpellBookSlot");
+            ItemStack book = (ItemStack) invokeNoArgs(slot, "getItem");
             if (book.isEmpty()) {
                 message(mc, "Hidden Ars Slots: put the spellbook in the table first.");
                 return;
@@ -59,33 +60,58 @@ public final class HiddenSlotHandler {
             for (int i = 15; i < max; i++) {
                 Object spellData = getSpellAtIndex.invoke(container, i);
                 if (spellData == null) continue;
-                Object spell = spellData.getClass().getMethod("getSpell").invoke(spellData);
-                if (spell != null && spell.getClass().getName().equals("com.otectus.arsnspells.spell.irons.ArsCrossProxySpell")) {
+                Object spell = invokeNoArgs(spellData, "getSpell");
+                if (spell != null && spell.getClass().getName().equals(
+                        "com.otectus.arsnspells.spell.irons.ArsCrossProxySpell")) {
                     proxySlots.add(i);
                 }
             }
 
             if (proxySlots.isEmpty()) {
-                message(mc, "Hidden Ars Slots: no Ars proxy slots found beyond the table's 15 visible slots (book capacity: " + max + ").");
+                message(mc, "Hidden Ars Slots: no Ars proxy found after slot 15 (book capacity: " + max + ").");
                 return;
             }
 
             if (next) cursor = Math.floorMod(cursor + 1, proxySlots.size());
             else cursor = cursor < 0 ? proxySlots.size() - 1 : Math.floorMod(cursor - 1, proxySlots.size());
 
-            int actualSlotIndex = proxySlots.get(cursor);
-            int containerId = menu.getClass().getField("containerId").getInt(menu);
-            mc.gameMode.handleInventoryButtonClick(containerId, actualSlotIndex);
-            message(mc, "Hidden Ars Slots: selected hidden Ars slot " + (actualSlotIndex + 1) + " (" + (cursor + 1) + "/" + proxySlots.size() + "). Its scroll should appear in the output slot.");
+            int selected = proxySlots.get(cursor);
+            int containerId = getIntField(menu, "containerId");
+            mc.gameMode.handleInventoryButtonClick(containerId, selected);
+            message(mc, "Selected hidden Ars slot " + (selected + 1) + " (" + (cursor + 1) + "/" + proxySlots.size() + ").");
         } catch (Throwable error) {
-            String detail = error.getClass().getSimpleName();
-            if (error.getCause() != null) detail += " (" + error.getCause().getClass().getSimpleName() + ")";
-            message(mc, "Hidden Ars Slots error: " + detail);
+            Throwable cause = error.getCause() == null ? error : error.getCause();
+            message(mc, "Hidden Ars Slots error: " + cause.getClass().getSimpleName()
+                    + (cause.getMessage() == null ? "" : ": " + cause.getMessage()));
         }
     }
 
+    private static Object invokeNoArgs(Object target, String name) throws Exception {
+        for (Class<?> type = target.getClass(); type != null; type = type.getSuperclass()) {
+            try {
+                Method method = type.getDeclaredMethod(name);
+                method.setAccessible(true);
+                return method.invoke(target);
+            } catch (NoSuchMethodException ignored) {
+            }
+        }
+        throw new NoSuchMethodException(name);
+    }
+
+    private static int getIntField(Object target, String name) throws Exception {
+        for (Class<?> type = target.getClass(); type != null; type = type.getSuperclass()) {
+            try {
+                Field field = type.getDeclaredField(name);
+                field.setAccessible(true);
+                return field.getInt(target);
+            } catch (NoSuchFieldException ignored) {
+            }
+        }
+        throw new NoSuchFieldException(name);
+    }
+
     private static void message(Minecraft mc, String text) {
-        if (mc.player != null) mc.player.displayClientMessage(Component.literal(text), true);
+        if (mc.player != null) mc.player.displayClientMessage(Component.literal("[Hidden Ars Slots] " + text), false);
     }
 
     private static boolean isTableScreen(Object screen) {
@@ -97,14 +123,12 @@ public final class HiddenSlotHandler {
     }
 
     private static Object getMenu(Object screen) throws Exception {
-        Class<?> type = screen.getClass();
-        while (type != null) {
+        for (Class<?> type = screen.getClass(); type != null; type = type.getSuperclass()) {
             try {
                 Field field = type.getDeclaredField("menu");
                 field.setAccessible(true);
                 return field.get(screen);
             } catch (NoSuchFieldException ignored) {
-                type = type.getSuperclass();
             }
         }
         throw new NoSuchFieldException("menu");
