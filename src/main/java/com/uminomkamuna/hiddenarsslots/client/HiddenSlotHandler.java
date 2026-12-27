@@ -19,6 +19,7 @@ public final class HiddenSlotHandler {
     private static int cursor = -1;
     private static Object lastMenu;
     private static ItemStack selectedScrollPreview = ItemStack.EMPTY;
+    private static int selectedPreviewIndex = -1;
 
     @SubscribeEvent
     public static void onKeyPressed(ScreenEvent.KeyPressed.Pre event) {
@@ -39,6 +40,8 @@ public final class HiddenSlotHandler {
             if (menu != lastMenu) {
                 lastMenu = menu;
                 cursor = -1;
+                selectedScrollPreview = ItemStack.EMPTY;
+                selectedPreviewIndex = -1;
             }
 
             Object slot = invokeNoArgs(menu, "getSpellBookSlot");
@@ -82,6 +85,7 @@ public final class HiddenSlotHandler {
 
             int selected = proxySlots.get(cursor);
             selectedScrollPreview = getArsScrollPreview(book, selected);
+            selectedPreviewIndex = selected;
             int containerId = getIntField(menu, "containerId");
             mc.gameMode.handleInventoryButtonClick(containerId, selected);
             message(mc, "Selected hidden Ars slot " + (selected + 1) + " (" + (cursor + 1) + "/" + proxySlots.size()
@@ -119,11 +123,28 @@ public final class HiddenSlotHandler {
     public static void onScreenRender(ScreenEvent.Render.Post event) {
         if (!isTableScreen(event.getScreen())) {
             selectedScrollPreview = ItemStack.EMPTY;
+            selectedPreviewIndex = -1;
             lastMenu = null;
             cursor = -1;
             return;
         }
-        if (selectedScrollPreview.isEmpty()) return;
+        if (selectedScrollPreview.isEmpty() || selectedPreviewIndex < 15) return;
+
+        // The vanilla screen updates this menu field whenever the player selects a
+        // normal Iron's spell slot. Only keep our Ars panel while our hidden slot
+        // is still the active selection; otherwise the native Iron lore page wins.
+        try {
+            Object menu = getMenu(event.getScreen());
+            if (getIntField(menu, "selectedSpellIndex") != selectedPreviewIndex) {
+                selectedScrollPreview = ItemStack.EMPTY;
+                selectedPreviewIndex = -1;
+                return;
+            }
+        } catch (Throwable ignored) {
+            selectedScrollPreview = ItemStack.EMPTY;
+            selectedPreviewIndex = -1;
+            return;
+        }
 
         Minecraft mc = Minecraft.getInstance();
         if (mc.font == null || mc.level == null) return;
