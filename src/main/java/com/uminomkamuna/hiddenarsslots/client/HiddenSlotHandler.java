@@ -128,19 +128,19 @@ public final class HiddenSlotHandler {
         Minecraft mc = Minecraft.getInstance();
         if (mc.font == null || mc.level == null) return;
 
-        // Draw directly over Iron's built-in lore page on the right side of the table.
+        // Compact description panel: keep it within the upper lore-page area so it
+        // never overlaps the scroll/output area underneath.
         int left = (event.getScreen().width - 256) / 2;
         int top = (event.getScreen().height - 166) / 2;
-        int x = left + 178;
-        int y = top + 9;
-        int width = 76;
-        int bottom = top + 158;
+        int panelLeft = left + 176;
+        int panelTop = top + 6;
+        int panelRight = left + 256;
+        int panelBottom = top + 100;
         var graphics = event.getGuiGraphics();
 
-        // Cover the default "No selection" page, then show the selected scroll's real item description.
-        graphics.fill(left + 176, top + 6, left + 256, top + 160, 0xFFE8D9B5);
-        graphics.fill(left + 176, top + 6, left + 256, top + 7, 0xFF806747);
-        graphics.fill(left + 176, top + 159, left + 256, top + 160, 0xFF806747);
+        graphics.fill(panelLeft, panelTop, panelRight, panelBottom, 0xFFE8D9B5);
+        graphics.fill(panelLeft, panelTop, panelRight, panelTop + 1, 0xFF806747);
+        graphics.fill(panelLeft, panelBottom - 1, panelRight, panelBottom, 0xFF806747);
 
         List<Component> lines;
         try {
@@ -151,15 +151,26 @@ public final class HiddenSlotHandler {
             lines = List.of(selectedScrollPreview.getHoverName());
         }
 
-        for (int i = 0; i < lines.size() && y + mc.font.lineHeight <= bottom; i++) {
-            List<net.minecraft.util.FormattedCharSequence> wrapped = mc.font.split(lines.get(i), width);
+        // Scale the text to 75%, wrap against the correspondingly wider logical area,
+        // and hard-clip it to the panel. Limit the amount shown to the useful top lines.
+        graphics.enableScissor(panelLeft, panelTop, panelRight, panelBottom);
+        graphics.pose().pushPose();
+        graphics.pose().translate(panelLeft + 2, panelTop + 3, 0);
+        graphics.pose().scale(0.75F, 0.75F, 1.0F);
+        int y = 0;
+        int logicalWidth = 100;
+        int maxY = 122;
+        for (int i = 0; i < lines.size() && i < 7 && y + mc.font.lineHeight <= maxY; i++) {
+            List<net.minecraft.util.FormattedCharSequence> wrapped = mc.font.split(lines.get(i), logicalWidth);
             for (var wrappedLine : wrapped) {
-                if (y + mc.font.lineHeight > bottom) break;
-                graphics.drawString(mc.font, wrappedLine, x, y, i == 0 ? 0x322C2A : 0x4B4033, false);
+                if (y + mc.font.lineHeight > maxY) break;
+                graphics.drawString(mc.font, wrappedLine, 0, y, i == 0 ? 0x322C2A : 0x4B4033, false);
                 y += mc.font.lineHeight;
             }
-            if (i == 0) y += 3;
+            if (i == 0) y += 2;
         }
+        graphics.pose().popPose();
+        graphics.disableScissor();
     }
 
     private static Object invokeNoArgs(Object target, String name) throws Exception {
