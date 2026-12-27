@@ -12,19 +12,26 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 
-@EventBusSubscriber(modid = HiddenArsSlots.MODID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = HiddenArsSlots.MODID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.GAME)
 public final class HiddenSlotHandler {
     private static final String TABLE_SCREEN = "io.redspace.ironsspellbooks.gui.inscription_table.InscriptionTableScreen";
     private static int selected = -1;
     private static Object lastMenu;
+    private static boolean announced;
 
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.screen == null || !mc.screen.getClass().getName().equals(TABLE_SCREEN)) {
+        if (mc.player == null || !isTableScreen(mc.screen)) {
             selected = -1;
             lastMenu = null;
+            announced = false;
             return;
+        }
+
+        if (!announced) {
+            mc.player.displayClientMessage(Component.literal("Hidden Ars Slots: Inscription Table detected. Press [ or ] to select a slot."), true);
+            announced = true;
         }
 
         boolean next = HiddenSlotKeys.NEXT != null && HiddenSlotKeys.NEXT.consumeClick();
@@ -68,6 +75,14 @@ public final class HiddenSlotHandler {
             if (error.getCause() != null) detail += " (" + error.getCause().getClass().getSimpleName() + ")";
             mc.player.displayClientMessage(Component.literal("Hidden Ars Slots error: " + detail), true);
         }
+    }
+
+    private static boolean isTableScreen(Object screen) {
+        if (screen == null) return false;
+        for (Class<?> type = screen.getClass(); type != null; type = type.getSuperclass()) {
+            if (type.getName().equals(TABLE_SCREEN)) return true;
+        }
+        return false;
     }
 
     private static Object getMenu(Object screen) throws Exception {
