@@ -57,9 +57,13 @@ public final class HiddenSlotHandler {
             int max = (Integer) containerClass.getMethod("getMaxSpellCount").invoke(container);
             Method getSpellAtIndex = containerClass.getMethod("getSpellAtIndex", int.class);
             List<Integer> proxySlots = new ArrayList<>();
+            int emptyHiddenSlots = 0;
             for (int i = 15; i < max; i++) {
                 Object spellData = getSpellAtIndex.invoke(container, i);
-                if (spellData == null) continue;
+                if (spellData == null) {
+                    emptyHiddenSlots++;
+                    continue;
+                }
                 Object spell = invokeNoArgs(spellData, "getSpell");
                 if (spell != null && spell.getClass().getName().equals(
                         "com.otectus.arsnspells.spell.irons.ArsCrossProxySpell")) {
@@ -78,7 +82,8 @@ public final class HiddenSlotHandler {
             int selected = proxySlots.get(cursor);
             int containerId = getIntField(menu, "containerId");
             mc.gameMode.handleInventoryButtonClick(containerId, selected);
-            message(mc, "Selected hidden Ars slot " + (selected + 1) + " (" + (cursor + 1) + "/" + proxySlots.size() + ").");
+            message(mc, "Selected hidden Ars slot " + (selected + 1) + " (" + (cursor + 1) + "/" + proxySlots.size()
+                    + "). Capacity: " + max + " slots; empty hidden slots: " + emptyHiddenSlots + ".");
         } catch (Throwable error) {
             Throwable cause = error.getCause() == null ? error : error.getCause();
             message(mc, "Hidden Ars Slots error: " + cause.getClass().getSimpleName()
