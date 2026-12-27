@@ -5,33 +5,27 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.api.distmarker.Dist;
-import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.List;
 
 @EventBusSubscriber(modid = HiddenArsSlots.MODID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.GAME)
 public final class HiddenSlotHandler {
-    private static final String TABLE_SCREEN = "io.redspace.ironsspellbooks.gui.inscription_table.InscriptionTableScreen";
-    private static int selected = -1;
+    private static int cursor = -1;
     private static Object lastMenu;
-    private static boolean announced;
 
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || !isTableScreen(mc.screen)) {
-            selected = -1;
+            cursor = -1;
             lastMenu = null;
-            announced = false;
             return;
-        }
-
-        if (!announced) {
-            mc.player.displayClientMessage(Component.literal("Hidden Ars Slots: Inscription Table detected. Press [ or ] to select a slot."), true);
-            announced = true;
         }
 
         boolean next = HiddenSlotKeys.NEXT != null && HiddenSlotKeys.NEXT.consumeClick();
@@ -42,45 +36,62 @@ public final class HiddenSlotHandler {
             Object menu = getMenu(mc.screen);
             if (menu != lastMenu) {
                 lastMenu = menu;
-                selected = -1;
+                cursor = -1;
             }
 
             Object slot = menu.getClass().getMethod("getSpellBookSlot").invoke(menu);
             ItemStack book = (ItemStack) slot.getClass().getMethod("getItem").invoke(slot);
             if (book.isEmpty()) {
-                mc.player.displayClientMessage(Component.literal("Hidden Ars Slots: put the spellbook in the table's book slot first."), true);
+                message(mc, "Hidden Ars Slots: put the spellbook in the table first.");
                 return;
             }
 
             Class<?> containerClass = Class.forName("io.redspace.ironsspellbooks.api.spells.ISpellContainer");
-            Method getContainer = containerClass.getMethod("get", ItemStack.class);
-            Object container = getContainer.invoke(null, book);
+            Object container = containerClass.getMethod("get", ItemStack.class).invoke(null, book);
             if (container == null) {
-                mc.player.displayClientMessage(Component.literal("Hidden Ars Slots: this book has no Iron's spell container."), true);
+                message(mc, "Hidden Ars Slots: no Iron's spell container found.");
                 return;
             }
 
-            int count = (Integer) containerClass.getMethod("getMaxSpellCount").invoke(container);
-            if (count <= 0) {
-                mc.player.displayClientMessage(Component.literal("Hidden Ars Slots: the book reports 0 selectable slots."), true);
+            int max = (Integer) containerClass.getMethod("getMaxSpellCount").invoke(container);
+            Method getSpellAtIndex = containerClass.getMethod("getSpellAtIndex", int.class);
+            List<Integer> proxySlots = new ArrayList<>();
+            for (int i = 15; i < max; i++) {
+                Object spellData = getSpellAtIndex.invoke(container, i);
+                if (spellData == null) continue;
+                Object spell = spellData.getClass().getMethod("getSpell").invoke(spellData);
+                if (spell != null && spell.getClass().getName().equals("com.otectus.arsnspells.spell.irons.ArsCrossProxySpell")) {
+                    proxySlots.add(i);
+                }
+            }
+
+            if (proxySlots.isEmpty()) {
+                message(mc, "Hidden Ars Slots: no Ars proxy slots found beyond the table's 15 visible slots (book capacity: " + max + ").");
                 return;
             }
 
-            selected = Math.floorMod(selected + (next ? 1 : -1), count);
+            if (next) cursor = Math.floorMod(cursor + 1, proxySlots.size());
+            else cursor = cursor < 0 ? proxySlots.size() - 1 : Math.floorMod(cursor - 1, proxySlots.size());
+
+            int actualSlotIndex = proxySlots.get(cursor);
             int containerId = menu.getClass().getField("containerId").getInt(menu);
-            mc.gameMode.handleInventoryButtonClick(containerId, selected);
-            mc.player.displayClientMessage(Component.literal("Hidden Ars Slots: selected slot " + (selected + 1) + " / " + count + ". Check the table's output slot."), true);
+            mc.gameMode.handleInventoryButtonClick(containerId, actualSlotIndex);
+            message(mc, "Hidden Ars Slots: selected hidden Ars slot " + (actualSlotIndex + 1) + " (" + (cursor + 1) + "/" + proxySlots.size() + "). Its scroll should appear in the output slot.");
         } catch (Throwable error) {
             String detail = error.getClass().getSimpleName();
             if (error.getCause() != null) detail += " (" + error.getCause().getClass().getSimpleName() + ")";
-            mc.player.displayClientMessage(Component.literal("Hidden Ars Slots error: " + detail), true);
+            message(mc, "Hidden Ars Slots error: " + detail);
         }
+    }
+
+    private static void message(Minecraft mc, String text) {
+        if (mc.player != null) mc.player.displayClientMessage(Component.literal(text), true);
     }
 
     private static boolean isTableScreen(Object screen) {
         if (screen == null) return false;
         for (Class<?> type = screen.getClass(); type != null; type = type.getSuperclass()) {
-            if (type.getName().equals(TABLE_SCREEN)) return true;
+            if (type.getName().equals("io.redspace.ironsspellbooks.gui.inscription_table.InscriptionTableScreen")) return true;
         }
         return false;
     }
