@@ -25,3 +25,10 @@ side="CLIENT"
 
 [[mixins]]
 config="hiddenarsslots.mixins.json"
+
+[[dependencies.hiddenarsslots]]
+modId="ars_n_spells"
+type="required"
+versionRange="[3.5.1,4.0.0)"
+ordering="AFTER"
+side="BOTH"
