@@ -4,9 +4,9 @@ license="MIT"
 
 [[mods]]
 modId="hiddenarsslots"
-version="1.2.0"
+version="1.1.3"
 displayName="Hidden Ars Slot Selector"
-description="Adds imported self-target glyph compatibility for Ars n Spells and retains hidden inscription slot selection."
+description="Lets you select spellbook inscription slots beyond Iron's Inscription Table's 15-slot display cap."
 authors="ChatGPT"
 
 [[dependencies.hiddenarsslots]]
@@ -22,13 +22,3 @@ type="required"
 versionRange="[1.21.1]"
 ordering="NONE"
 side="CLIENT"
-
-[[mixins]]
-config="hiddenarsslots.mixins.json"
-
-[[dependencies.hiddenarsslots]]
-modId="ars_n_spells"
-type="required"
-versionRange="[3.5.1,4.0.0)"
-ordering="AFTER"
-side="BOTH"
